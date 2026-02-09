@@ -1,0 +1,351 @@
+"""
+ARBOL DE DECISIONES COMPLETO CON SUBIDA A GITHUB
+Automatizado todo en un solo archivo
+"""
+
+# ========== PARTE 1: INSTALAR DEPENDENCIAS (solo si es necesario) ==========
+import subprocess
+import sys
+
+def instalar_dependencias():
+    """Instala las dependencias necesarias si no están disponibles"""
+    requeridos = ['scikit-learn', 'pandas', 'matplotlib', 'graphviz', 'pydotplus', 'IPython']
+    
+    for paquete in requeridos:
+        try:
+            __import__(paquete.replace('-', '_'))
+        except ImportError:
+            print(f"Instalando {paquete}...")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", paquete])
+
+instalar_dependencias()
+
+# ========== PARTE 2: IMPORTAR LIBRERÍAS ==========
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree, export_text
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+import seaborn as sns
+from sklearn import datasets
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+# Intentar importar las librerías para visualización del árbol
+try:
+    from IPython.display import Image, display
+    import graphviz
+    from sklearn.tree import export_graphviz
+    import pydotplus
+    VISUALIZACION_DISPONIBLE = True
+except:
+    VISUALIZACION_DISPONIBLE = False
+    print("Advertencia: Algunas librerías de visualización no están disponibles")
+
+# ========== PARTE 3: CREAR/CARGAR DATOS ==========
+def cargar_datos():
+    """Carga o crea un dataset para el árbol de decisiones"""
+    print("=" * 60)
+    print("CARGANDO DATOS")
+    print("=" * 60)
+    
+    # Opción 1: Usar dataset de iris (clásico para clasificación)
+    iris = datasets.load_iris()
+    X = iris.data
+    y = iris.target
+    feature_names = iris.feature_names
+    target_names = iris.target_names
+    
+    # Crear DataFrame para mejor visualización
+    df = pd.DataFrame(X, columns=feature_names)
+    df['target'] = y
+    df['especie'] = [target_names[i] for i in y]
+    
+    print(f"Dataset cargado: Iris")
+    print(f"Forma de los datos: {X.shape}")
+    print(f"Características: {feature_names}")
+    print(f"Clases: {target_names}")
+    print("\nPrimeras 5 filas del dataset:")
+    print(df.head())
+    
+    return X, y, df, feature_names, target_names
+
+# ========== PARTE 4: ANÁLISIS EXPLORATORIO ==========
+def analisis_exploratorio(df):
+    """Realiza análisis exploratorio de los datos"""
+    print("\n" + "=" * 60)
+    print("ANÁLISIS EXPLORATORIO DE DATOS")
+    print("=" * 60)
+    
+    # Información básica
+    print("\n1. Información del dataset:")
+    print(df.info())
+    
+    print("\n2. Estadísticas descriptivas:")
+    print(df.describe())
+    
+    print("\n3. Distribución de clases:")
+    distribucion = df['especie'].value_counts()
+    print(distribucion)
+    
+    # Visualización
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+    fig.suptitle('Análisis Exploratorio - Dataset Iris', fontsize=16)
+    
+    # Histogramas
+    for i, feature in enumerate(df.columns[:4]):
+        ax = axes[i//2, i%2]
+        for especie in df['especie'].unique():
+            subset = df[df['especie'] == especie]
+            ax.hist(subset[feature], alpha=0.5, label=especie, bins=15)
+        ax.set_xlabel(feature)
+        ax.set_ylabel('Frecuencia')
+        ax.legend()
+        ax.set_title(f'Distribución de {feature}')
+    
+    plt.tight_layout()
+    plt.savefig('distribucion_datos.png', dpi=100, bbox_inches='tight')
+    print("\nGráfico de distribución guardado como 'distribucion_datos.png'")
+    
+    return fig
+
+# ========== PARTE 5: ENTRENAR ÁRBOL DE DECISIONES ==========
+def entrenar_arbol_decision(X, y, feature_names, target_names):
+    """Entrena y evalúa un árbol de decisiones"""
+    print("\n" + "=" * 60)
+    print("ENTRENAMIENTO DEL ÁRBOL DE DECISIONES")
+    print("=" * 60)
+    
+    # Dividir datos en entrenamiento y prueba
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.3, random_state=42, stratify=y
+    )
+    
+    print(f"Datos de entrenamiento: {X_train.shape[0]} muestras")
+    print(f"Datos de prueba: {X_test.shape[0]} muestras")
+    
+    # Crear y entrenar el modelo
+    modelo_arbol = DecisionTreeClassifier(
+        criterion='gini',      # o 'entropy' para ganancia de información
+        max_depth=3,          # limitar profundidad para evitar overfitting
+        min_samples_split=5,  # mínimo de muestras para dividir un nodo
+        min_samples_leaf=2,   # mínimo de muestras en una hoja
+        random_state=42
+    )
+    
+    modelo_arbol.fit(X_train, y_train)
+    
+    # Predicciones
+    y_pred = modelo_arbol.predict(X_test)
+    
+    # Evaluación
+    print("\n1. EXACTITUD (ACCURACY):")
+    exactitud = accuracy_score(y_test, y_pred)
+    print(f"   Exactitud del modelo: {exactitud:.4f} ({exactitud*100:.2f}%)")
+    
+    print("\n2. REPORTE DE CLASIFICACIÓN:")
+    print(classification_report(y_test, y_pred, target_names=target_names))
+    
+    print("\n3. MATRIZ DE CONFUSIÓN:")
+    matriz_conf = confusion_matrix(y_test, y_pred)
+    print(matriz_conf)
+    
+    # Visualizar matriz de confusión
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(matriz_conf, annot=True, fmt='d', cmap='Blues',
+                xticklabels=target_names, yticklabels=target_names)
+    plt.title('Matriz de Confusión')
+    plt.ylabel('Verdadero')
+    plt.xlabel('Predicho')
+    plt.savefig('matriz_confusion.png', dpi=100, bbox_inches='tight')
+    print("Matriz de confusión guardada como 'matriz_confusion.png'")
+    
+    return modelo_arbol, X_train, X_test, y_train, y_test, exactitud
+
+# ========== PARTE 6: VISUALIZAR EL ÁRBOL ==========
+def visualizar_arbol(modelo, feature_names, target_names, exactitud):
+    """Visualiza el árbol de decisiones de múltiples formas"""
+    print("\n" + "=" * 60)
+    print("VISUALIZACIÓN DEL ÁRBOL DE DECISIONES")
+    print("=" * 60)
+    
+    # Método 1: Texto simple (siempre funciona)
+    print("\n1. REPRESENTACIÓN EN TEXTO DEL ÁRBOL:")
+    texto_arbol = export_text(modelo, feature_names=feature_names)
+    print(texto_arbol)
+    
+    # Guardar texto del árbol
+    with open('arbol_decision.txt', 'w') as f:
+        f.write(f"Árbol de Decisiones - Exactitud: {exactitud:.4f}\n")
+        f.write("=" * 50 + "\n")
+        f.write(texto_arbol)
+    
+    print("Árbol en texto guardado como 'arbol_decision.txt'")
+    
+    # Método 2: Gráfico con matplotlib
+    print("\n2. GRÁFICO DEL ÁRBOL (matplotlib):")
+    plt.figure(figsize=(20, 12))
+    plot_tree(modelo,
+              feature_names=feature_names,
+              class_names=target_names,
+              filled=True,
+              rounded=True,
+              fontsize=10)
+    plt.title(f'Árbol de Decisiones - Exactitud: {exactitud:.4f}', fontsize=16)
+    plt.savefig('arbol_decision_matplotlib.png', dpi=150, bbox_inches='tight')
+    print("Árbol visual guardado como 'arbol_decision_matplotlib.png'")
+    
+    # Método 3: Gráfico avanzado con graphviz (si está disponible)
+    if VISUALIZACION_DISPONIBLE:
+        try:
+            print("\n3. GRÁFICO AVANZADO (graphviz):")
+            dot_data = export_graphviz(modelo,
+                                       out_file=None,
+                                       feature_names=feature_names,
+                                       class_names=target_names,
+                                       filled=True,
+                                       rounded=True,
+                                       special_characters=True)
+            
+            graph = pydotplus.graph_from_dot_data(dot_data)
+            graph.write_png('arbol_decision_graphviz.png')
+            print("Árbol graphviz guardado como 'arbol_decision_graphviz.png'")
+            
+            # Mostrar en notebook si es posible
+            try:
+                display(Image(graph.create_png()))
+            except:
+                pass
+                
+        except Exception as e:
+            print(f"   Error con graphviz: {e}")
+            print("   Nota: Puedes instalar graphviz con 'pip install graphviz' y el software Graphviz")
+    
+    plt.show()
+
+# ========== PARTE 7: IMPORTANCIA DE CARACTERÍSTICAS ==========
+def importancia_caracteristicas(modelo, feature_names):
+    """Analiza la importancia de cada característica"""
+    print("\n" + "=" * 60)
+    print("IMPORTANCIA DE CARACTERÍSTICAS")
+    print("=" * 60)
+    
+    importancia = modelo.feature_importances_
+    indices = np.argsort(importancia)[::-1]
+    
+    print("Características ordenadas por importancia:")
+    for i, idx in enumerate(indices):
+        print(f"{i+1}. {feature_names[idx]}: {importancia[idx]:.4f}")
+    
+    # Visualización
+    plt.figure(figsize=(10, 6))
+    plt.bar(range(len(feature_names)), importancia[indices], align='center')
+    plt.xticks(range(len(feature_names)), [feature_names[i] for i in indices], rotation=45)
+    plt.xlabel('Características')
+    plt.ylabel('Importancia')
+    plt.title('Importancia de Características en el Árbol de Decisiones')
+    plt.tight_layout()
+    plt.savefig('importancia_caracteristicas.png', dpi=100, bbox_inches='tight')
+    print("\nGráfico de importancia guardado como 'importancia_caracteristicas.png'")
+    
+    return importancia
+
+# ========== PARTE 8: FUNCIÓN DE PREDICCIÓN ==========
+def hacer_predicciones(modelo, feature_names, target_names):
+    """Permite hacer predicciones con nuevos datos"""
+    print("\n" + "=" * 60)
+    print("FUNCIÓN DE PREDICCIÓN")
+    print("=" * 60)
+    
+    # Ejemplo de predicción con datos de muestra
+    print("\nEjemplos de predicción:")
+    
+    # Datos de ejemplo (tomados del dataset original)
+    ejemplos = [
+        [5.1, 3.5, 1.4, 0.2],  # setosa
+        [6.7, 3.0, 5.2, 2.3],  # virginica
+        [5.9, 3.0, 4.2, 1.5],  # versicolor
+        [4.5, 2.5, 0.5, 0.1]   # setosa
+    ]
+    
+    for i, ejemplo in enumerate(ejemplos):
+        prediccion = modelo.predict([ejemplo])
+        probabilidades = modelo.predict_proba([ejemplo])
+        
+        print(f"\nEjemplo {i+1}: {ejemplo}")
+        print(f"  Predicción: {target_names[prediccion[0]]}")
+        print(f"  Probabilidades:")
+        for j, prob in enumerate(probabilidades[0]):
+            print(f"    {target_names[j]}: {prob:.4f}")
+    
+    # Función para predicción interactiva
+    print("\n" + "-" * 40)
+    print("PREDICCIÓN INTERACTIVA")
+    print("-" * 40)
+    print("Para probar con tus propios datos:")
+    print("1. Separa los valores por comas")
+    print("2. Formato: longitud_sépalo, ancho_sépalo, longitud_pétalo, ancho_pétalo")
+    print("3. Ejemplo: 5.1,3.5,1.4,0.2")
+    print("4. Escribe 'salir' para terminar")
+    
+    while True:
+        entrada = input("\nIngresa datos para predecir (o 'salir'): ").strip()
+        if entrada.lower() == 'salir':
+            break
+        
+        try:
+            datos = [float(x.strip()) for x in entrada.split(',')]
+            if len(datos) != 4:
+                print("Error: Debes ingresar exactamente 4 valores")
+                continue
+            
+            prediccion = modelo.predict([datos])
+            probabilidades = modelo.predict_proba([datos])
+            
+            print(f"\nDatos ingresados: {datos}")
+            print(f"Predicción: {target_names[prediccion[0]]}")
+            print("Probabilidades:")
+            for j, prob in enumerate(probabilidades[0]):
+                print(f"  {target_names[j]}: {prob:.4f}")
+                
+        except ValueError:
+            print("Error: Ingresa números válidos separados por comas")
+        except Exception as e:
+            print(f"Error: {e}")
+
+# ========== PARTE 9: CREAR ARCHIVOS PARA GITHUB ==========
+def crear_archivos_github(modelo, exactitud, feature_names, target_names):
+    """Crea todos los archivos necesarios para GitHub"""
+    print("\n" + "=" * 60)
+    print("PREPARANDO ARCHIVOS PARA GITHUB")
+    print("=" * 60)
+    
+    # 1. Crear README.md
+    readme_content = f"""# Árbol de Decisiones - Clasificación de Flores Iris
+
+## Descripción
+Implementación completa de un Árbol de Decisiones para clasificación de especies de flores Iris.
+
+## Resultados
+- **Exactitud del modelo:** {exactitud:.4f} ({exactitud*100:.2f}%)
+- **Características utilizadas:** {', '.join(feature_names)}
+- **Clases objetivo:** {', '.join(target_names)}
+
+## Archivos Generados
+1. `arbol_decision.py` - Código completo del proyecto
+2. `arbol_decision_matplotlib.png` - Visualización del árbol
+3. `matriz_confusion.png` - Matriz de confusión
+4. `importancia_caracteristicas.png` - Importancia de características
+5. `distribucion_datos.png` - Análisis exploratorio
+6. `arbol_decision.txt` - Representación textual del árbol
+7. `requirements.txt` - Dependencias del proyecto
+
+## Cómo Ejecutar
+```bash
+# Instalar dependencias
+pip install -r requirements.txt
+
+# Ejecutar el script
+python arbol_decision.py
